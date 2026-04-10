@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TOTP Authenticator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --black:    #000000;
+      --deep:     #030610;
+      --panel:    #070d1a;
+      --border:   #0d1f3c;
+      --neon:     #00b4ff;
+      --neon-dim: #005a80;
+      --neon-glow:#00d4ff33;
+      --text:     #cde8f5;
+      --muted:    #3a6a85;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--black);
+      color: var(--text);
+      font-family: 'Rajdhani', sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Animated grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 40%, transparent 100%);
+      opacity: 0.4;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Radial glow behind card */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(ellipse 60% 55% at 50% 50%, #001a2e 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .card {
+      position: relative;
+      z-index: 1;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: clamp(32px, 6vw, 56px) clamp(28px, 7vw, 64px);
+      width: min(420px, 92vw);
+      box-shadow:
+        0 0 0 1px #0a1a30,
+        0 0 40px #00b4ff18,
+        0 0 90px #00b4ff08,
+        inset 0 1px 0 #0d2a4a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+    }
+
+    /* Corner accents */
+    .card::before, .card::after {
+      content: '';
+      position: absolute;
+      width: 18px; height: 18px;
+      border-color: var(--neon);
+      border-style: solid;
+      opacity: 0.7;
+    }
+    .card::before { top: 12px; left: 12px; border-width: 2px 0 0 2px; border-radius: 4px 0 0 0; }
+    .card::after  { bottom: 12px; right: 12px; border-width: 0 2px 2px 0; border-radius: 0 0 4px 0; }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .header-icon {
+      width: 38px; height: 38px;
+      border: 1.5px solid var(--neon-dim);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      background: #00b4ff12;
+      margin-bottom: 4px;
+    }
+    .header-icon svg { width: 20px; height: 20px; }
+
+    .title {
+      font-size: clamp(11px, 2.5vw, 13px);
+      font-weight: 500;
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      color: var(--neon);
+      opacity: 0.8;
+    }
+
+    .subtitle {
+      font-size: clamp(10px, 2vw, 11px);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* Divider */
+    .divider {
+      width: 100%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border) 30%, var(--neon-dim) 50%, var(--border) 70%, transparent);
+    }
+
+    /* Token display */
+    .token-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .token-label {
+      font-size: 10px;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .token {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: clamp(44px, 14vw, 64px);
+      letter-spacing: 0.18em;
+      color: var(--neon);
+      text-shadow:
+        0 0 8px  #00b4ffcc,
+        0 0 24px #00b4ff66,
+        0 0 48px #00b4ff33;
+      line-height: 1;
+      user-select: none;
+      transition: opacity 0.15s;
+    }
+    .token.flash { opacity: 0.2; }
+
+    /* Copy button */
+    .copy-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: transparent;
+      border: 1px solid var(--neon-dim);
+      color: var(--neon);
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      padding: 9px 22px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s, box-shadow 0.2s, color 0.2s;
+      outline: none;
+      position: relative;
+      overflow: hidden;
+    }
+    .copy-btn:hover {
+      background: #00b4ff15;
+      border-color: var(--neon);
+      box-shadow: 0 0 16px #00b4ff33;
+    }
+    .copy-btn.copied {
+      background: #00b4ff22;
+      border-color: var(--neon);
+      color: #fff;
+    }
+    .copy-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+    /* Timer section */
+    .timer-section {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .timer-meta {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+    .timer-meta span { color: var(--muted); }
+    .timer-meta .timer-count {
+      font-family: 'Share Tech Mono', monospace;
+      color: var(--neon);
+      font-size: 12px;
+      letter-spacing: 0.1em;
+    }
+
+    /* Progress bar */
+    .bar-track {
+      width: 100%;
+      height: 3px;
+      background: var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--neon-dim), var(--neon));
+      box-shadow: 0 0 8px var(--neon);
+      transition: width 0.95s linear;
+    }
+
+    /* Circular timer */
+    .ring-wrap {
+      position: relative;
+      width: 72px; height: 72px;
+    }
+    .ring-wrap svg { transform: rotate(-90deg); }
+    .ring-bg { stroke: var(--border); }
+    .ring-fg {
+      stroke: var(--neon);
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 4px var(--neon));
+      transition: stroke-dashoffset 0.95s linear;
+    }
+    .ring-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 18px;
+      color: var(--neon);
+      text-shadow: 0 0 8px #00b4ff88;
+    }
+
+    /* Footer */
+    .footer {
+      font-size: 10px;
+      letter-spacing: 0.15em;
+      color: var(--muted);
+      text-align: center;
+      opacity: 0.6;
+    }
+
+    @media (max-width: 380px) {
+      .card { padding: 28px 18px; gap: 22px; }
+      .token { letter-spacing: 0.12em; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <div class="header-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#00b4ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="11" width="14" height="10" rx="2"/>
+          <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+          <circle cx="12" cy="16" r="1" fill="#00b4ff"/>
+        </svg>
+      </div>
+      <div class="title">Authenticator</div>
+      <div class="subtitle">TOTP · RFC 6238</div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="token-wrap">
+      <div class="token-label">One-Time Password</div>
+      <div class="token" id="token">------</div>
+      <button class="copy-btn" id="copyBtn" onclick="copyToken()">
+        <svg id="copyIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2"/>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+        </svg>
+        <span id="copyLabel">Copy Code</span>
+      </button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="timer-section">
+      <div class="timer-meta">
+        <span>Expires in</span>
+        <span class="timer-count"><span id="secs">30</span>s</span>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" id="barFill"></div>
+      </div>
+
+      <div class="ring-wrap">
+        <svg width="72" height="72" viewBox="0 0 72 72">
+          <circle class="ring-bg" cx="36" cy="36" r="30" fill="none" stroke-width="4"/>
+          <circle class="ring-fg" id="ringFg" cx="36" cy="36" r="30" fill="none" stroke-width="4"
+            stroke-dasharray="188.5" stroke-dashoffset="0"/>
+        </svg>
+        <div class="ring-text" id="ringText">30</div>
+      </div>
+    </div>
+
+    <div class="footer">Codes refresh every 30 seconds · HMAC-SHA1</div>
+  </div>
+
+  <script>
+    // ─── TOTP Implementation (RFC 6238 / RFC 4226) ───────────────────────────
+
+    const SECRET = 'VIBWF637SC5KESI6BL6ORPSRHXGT7OTS';
+
+    // Base32 decode
+    function base32Decode(s) {
+      const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+      s = s.toUpperCase().replace(/=+$/, '');
+      let bits = 0, val = 0;
+      const out = [];
+      for (const c of s) {
+        const idx = alpha.indexOf(c);
+        if (idx === -1) continue;
+        val = (val << 5) | idx;
+        bits += 5;
+        if (bits >= 8) { bits -= 8; out.push((val >> bits) & 0xff); }
+      }
+      return new Uint8Array(out);
+    }
+
+    // HMAC-SHA1 via Web Crypto
+    async function hmacSHA1(keyBytes, msgBytes) {
+      const key = await crypto.subtle.importKey(
+        'raw', keyBytes, { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']
+      );
+      const sig = await crypto.subtle.sign('HMAC', key, msgBytes);
+      return new Uint8Array(sig);
+    }
+
+    // Big-endian 8-byte counter from time step
+    function counterBytes(step) {
+      const buf = new Uint8Array(8);
+      let n = BigInt(step);
+      for (let i = 7; i >= 0; i--) { buf[i] = Number(n & 0xffn); n >>= 8n; }
+      return buf;
+    }
+
+    async function generateTOTP(secret) {
+      const step = Math.floor(Date.now() / 1000 / 30);
+      const keyBytes = base32Decode(secret);
+      const msg = counterBytes(step);
+      const hash = await hmacSHA1(keyBytes, msg);
+      const offset = hash[19] & 0x0f;
+      const code = (
+        ((hash[offset]     & 0x7f) << 24) |
+        ((hash[offset + 1] & 0xff) << 16) |
+        ((hash[offset + 2] & 0xff) <<  8) |
+         (hash[offset + 3] & 0xff)
+      ) % 1_000_000;
+      return String(code).padStart(6, '0');
+    }
+
+    // ─── UI ──────────────────────────────────────────────────────────────────
+
+    const tokenEl  = document.getElementById('token');
+    const secsEl   = document.getElementById('secs');
+    const ringEl   = document.getElementById('ringFg');
+    const ringText = document.getElementById('ringText');
+    const barFill  = document.getElementById('barFill');
+
+    const CIRCUMFERENCE = 2 * Math.PI * 30; // ≈ 188.5
+
+    let lastStep = -1;
+    let currentCode = '------';
+
+    async function tick() {
+      const now   = Math.floor(Date.now() / 1000);
+      const step  = Math.floor(now / 30);
+      const rem   = 30 - (now % 30);
+      const pct   = rem / 30;                      // 1 → 0
+
+      // Update countdown
+      secsEl.textContent = rem;
+      ringText.textContent = rem;
+      ringEl.style.strokeDashoffset = CIRCUMFERENCE * (1 - pct);
+      barFill.style.width = (pct * 100) + '%';
+
+      // Regenerate code when step changes
+      if (step !== lastStep) {
+        lastStep = step;
+        tokenEl.classList.add('flash');
+        await new Promise(r => setTimeout(r, 120));
+        currentCode = await generateTOTP(SECRET);
+        tokenEl.textContent = currentCode;
+        tokenEl.classList.remove('flash');
+      }
+    }
+
+    // ─── Copy ────────────────────────────────────────────────────────────────
+
+    function copyToken() {
+      if (currentCode === '------') return;
+      navigator.clipboard.writeText(currentCode).then(() => {
+        const btn   = document.getElementById('copyBtn');
+        const label = document.getElementById('copyLabel');
+        const icon  = document.getElementById('copyIcon');
+
+        btn.classList.add('copied');
+        label.textContent = 'Copied!';
+        icon.innerHTML = '<polyline points="20 6 9 17 4 12"/>';
+
+        setTimeout(() => {
+          btn.classList.remove('copied');
+          label.textContent = 'Copy Code';
+          icon.innerHTML = `
+            <rect x="9" y="9" width="13" height="13" rx="2"/>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>`;
+        }, 2000);
+      });
+    }
+
+    // ─── Boot ────────────────────────────────────────────────────────────────
+    tick();
+    setInterval(tick, 1000);
+  </script>
+</body>
+</html>
